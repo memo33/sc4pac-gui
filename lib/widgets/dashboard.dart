@@ -1063,9 +1063,7 @@ class _RepairWidgetState extends State<RepairWidget> {
             padding: listViewTextPadding,
             child: MarkdownText(
 """If your Plugins files somehow got out-of-sync with sc4pac's internal state, click this button to fix that.
-This detects `.sc4pac` subfolders that are either missing or outdated and not needed anymore for this Profile.
-
-(If individual files of a package are missing, use the package's `${PackagePage.reinstallButtonLabel}` button instead.)
+This detects `.sc4pac` subfolders that are either damaged, or outdated and not needed anymore for this Profile.
 """),
           ),
         ),
@@ -1135,7 +1133,7 @@ This detects `.sc4pac` subfolders that are either missing or outdated and not ne
                     child: Text(path, style: hintStyle),
                   )),
                 if (plan.incompletePackages.isNotEmpty)
-                  const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text("Packages with missing files (will be re-installed):")),
+                  const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text("Packages with missing or damaged files (will be re-installed):")),
                 ...plan.incompletePackages.map((pkg) => Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: PkgNameFragment(BareModule.parse(pkg), asButton: false, colored: false),
