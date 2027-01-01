@@ -1,6 +1,4 @@
 
-- upgraded to sc4pac [x.y.z](https://github.com/memo33/sc4pac-tools/releases/tag/x.y.z) (from a.b.c)
-
 ---
 ### Installing
 #### Prerequisites

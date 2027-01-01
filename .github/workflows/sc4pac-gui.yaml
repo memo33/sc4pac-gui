@@ -16,6 +16,7 @@ jobs:
   build-cli:
     runs-on: ubuntu-latest
     outputs:
+      version: ${{ steps.build.outputs.version }}
       artifact-sha256: ${{ steps.build.outputs.sha256 }}
     steps:
       - name: Checkout
@@ -34,7 +35,9 @@ jobs:
         working-directory: vendor/sc4pac-tools
         run: |
           make dist
-          ./sc4pac --version
+          version="$(./sc4pac --version)"
+          echo "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           cp -p target/dist/sc4pac-*.zip sc4pac-cli.zip
           sha256sum sc4pac-cli.zip
           sha=$(sha256sum --zero -- "sc4pac-cli.zip" | cut -d' ' -f1)
@@ -182,8 +185,13 @@ jobs:
           done
 
       - name: Prefill release description
+        env:
+          ATTESTATION_URL: ${{ steps.attest.outputs.attestation-url }}
+          SC4PAC_CLI_VERSION: ${{ needs.build-cli.outputs.version }}
         run: |
-          cp scripts/release-body.part.txt release-body.txt
+          echo "- Upgraded to sc4pac [${SC4PAC_CLI_VERSION}](https://github.com/memo33/sc4pac-tools/releases/tag/${SC4PAC_CLI_VERSION}) (from x.y.z)." >> release-body.txt
+          echo "- [Release attestation]($ATTESTATION_URL)." >> release-body.txt
+          cat scripts/release-body.part.txt >> release-body.txt
 
       - name: Release
         uses: softprops/action-gh-release@v2
