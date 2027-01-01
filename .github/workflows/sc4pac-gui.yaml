@@ -15,6 +15,8 @@ concurrency:
 jobs:
   build-cli:
     runs-on: ubuntu-latest
+    outputs:
+      artifact-sha256: ${{ steps.build.outputs.sha256 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -28,7 +30,15 @@ jobs:
           cache: 'sbt'
       - uses: sbt/setup-sbt@v1
       - name: Build sc4pac CLI distributable
-        run: cd vendor/sc4pac-tools && make dist && ./sc4pac --version && cp -p target/dist/sc4pac-*.zip sc4pac-cli.zip
+        id: build
+        working-directory: vendor/sc4pac-tools
+        run: |
+          make dist
+          ./sc4pac --version
+          cp -p target/dist/sc4pac-*.zip sc4pac-cli.zip
+          sha256sum sc4pac-cli.zip
+          sha=$(sha256sum --zero -- "sc4pac-cli.zip" | cut -d' ' -f1)
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: sc4pac-cli-artifact.zip.zip
@@ -94,17 +104,27 @@ jobs:
           retention-days: 7
 
   deploy:  # only runs on tags
-    if: ${{ github.repository == 'memo33/sc4pac-gui' && startsWith(github.ref, 'refs/tags/') }}
+    if: ${{ github.repository == 'memo33/sc4pac-gui' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') }}
     needs: [ build-cli, build-gui ]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
       - uses: actions/download-artifact@v8  # downloads all artifacts uploaded during this run
         with:
           merge-multiple: true  # downloads artifacts into same directory .
+
+      - name: Verify SHA256 of CLI artifact
+        env:
+          ARTIFACT_SHA256: ${{ needs.build-cli.outputs.artifact-sha256 }}
+          ARTIFACT_NAME: sc4pac-cli.zip
+        run: |
+          echo "$ARTIFACT_SHA256  $ARTIFACT_NAME" | sha256sum --check --status -
 
       - name: Package linux
         run: |
@@ -131,6 +151,36 @@ jobs:
           cp -p scripts/launch-GUI-web* dist-web/
           (cd dist-web && zip -r ../sc4pac-gui-webapp-crossplatform.zip .)
 
+      - name: Attest release artifacts
+        id: attest
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            sc4pac-gui-linux-x64.zip
+            sc4pac-gui-windows-x64.zip
+            sc4pac-gui-webapp-crossplatform.zip
+            dist-web/cli/sc4pac-cli.jar
+
+      - name: Verify provenance attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: ${{ needs.build.outputs.artifact-name }}
+        run: |
+          for f in \
+            sc4pac-gui-linux-x64.zip \
+            sc4pac-gui-windows-x64.zip \
+            sc4pac-gui-webapp-crossplatform.zip \
+            dist-web/cli/sc4pac-cli.jar
+          do
+            echo "Verifying $f..."
+            gh attestation verify "$f" \
+                --deny-self-hosted-runners \
+                --repo "${{ github.repository }}" \
+                --source-digest "${{ github.sha }}" \
+                --signer-workflow "${{ job.workflow_ref }}" \
+                --signer-digest "${{ job.workflow_sha }}"
+          done
+
       - name: Prefill release description
         run: |
           cp scripts/release-body.part.txt release-body.txt
@@ -138,7 +188,7 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          prerelease: false
+          prerelease:  ${{ contains(github.ref_name, '-') }}
           draft: true
           body_path: release-body.txt
           append_body: true
